@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resumeData } from "@/data/resume";
+import { useEmailHref } from "@/hooks/useEmailHref";
 import { useReducedMotionAndLowPower } from "@/hooks/useReducedMotionAndLowPower";
 
 interface PaletteItem {
@@ -34,6 +35,7 @@ export function CommandPalette() {
   const [copiedToast, setCopiedToast] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const { prefersReducedMotion } = useReducedMotionAndLowPower();
+  const { href: emailHref, isExternal: emailExternal } = useEmailHref();
 
   const closePalette = useCallback(() => {
     setOpen(false);
@@ -128,6 +130,20 @@ export function CommandPalette() {
         },
       },
       {
+        id: "email-compose",
+        label: "Send Email (Gmail Compose)",
+        hint: resumeData.profile.email,
+        icon: Mail,
+        action: () => {
+          if (emailExternal) {
+            window.open(emailHref, "_blank", "noopener,noreferrer");
+          } else {
+            window.location.href = emailHref;
+          }
+          closePalette();
+        },
+      },
+      {
         id: "copy-email",
         label: "Copy email",
         hint: resumeData.profile.email,
@@ -155,7 +171,7 @@ export function CommandPalette() {
         },
       },
     ],
-    [closePalette, copyEmail, scrollToSection]
+    [closePalette, copyEmail, emailExternal, emailHref, scrollToSection]
   );
 
   const filtered = useMemo(() => {

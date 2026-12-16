@@ -12,65 +12,112 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { resumeData } from "@/data/resume";
+import { CopyEmailButton } from "@/components/ui/CopyEmailButton";
 import { ResumeButton } from "@/components/ui/ResumeButton";
 import { SectionEyebrow } from "@/components/ui/SectionEyebrow";
-import { CopyEmailButton } from "@/components/ui/CopyEmailButton";
+import { useEmailHref } from "@/hooks/useEmailHref";
+
+interface FieldErrors {
+  name?: string;
+  email?: string;
+  subject?: string;
+  message?: string;
+}
+
+const MAX_NAME = 80;
+const MAX_SUBJECT = 120;
+const MAX_MESSAGE = 2000;
 
 export function ContactSection() {
   const { contact, social, profile } = resumeData;
   const ref = useRef<HTMLDivElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-80px" });
+  const { href: emailHref, isExternal: emailExternal } = useEmailHref();
 
   const [form, setForm] = useState({
     name: "",
     email: "",
     subject: "",
     message: "",
+    website: "", // honeypot
   });
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<
     "idle" | "submitting" | "success" | "error"
   >("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [showDirectFallback, setShowDirectFallback] = useState(false);
 
+  const validate = (): FieldErrors => {
+    const errors: FieldErrors = {};
+    const name = form.name.trim();
+    const email = form.email.trim();
+    const subject = form.subject.trim();
+    const message = form.message.trim();
+
+    if (!name) errors.name = "Name is required.";
+    else if (name.length > MAX_NAME)
+      errors.name = `Name must be ${MAX_NAME} characters or fewer.`;
+
+    if (!email) errors.email = "Email is required.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      errors.email = "Please enter a valid email address.";
+
+    if (!subject) errors.subject = "Subject is required.";
+    else if (subject.length > MAX_SUBJECT)
+      errors.subject = `Subject must be ${MAX_SUBJECT} characters or fewer.`;
+
+    if (!message) errors.message = "Message is required.";
+    else if (message.length > MAX_MESSAGE)
+      errors.message = `Message must be ${MAX_MESSAGE} characters or fewer.`;
+
+    return errors;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setStatus("submitting");
     setErrorMessage("");
     setShowDirectFallback(false);
+
+    const errors = validate();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
+    setStatus("submitting");
 
     try {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          subject: form.subject.trim(),
+          message: form.message.trim(),
+          website: form.website,
+        }),
       });
 
       const data = await res.json();
 
-      if (!res.ok) {
+      if (!res.ok || !data?.ok) {
         setStatus("error");
-        setErrorMessage(
-          data.error || "Unable to send message right now."
-        );
+        setErrorMessage(data?.error || "Unable to send message right now.");
         setShowDirectFallback(true);
         return;
       }
 
       setStatus("success");
-      setForm({ name: "", email: "", subject: "", message: "" });
+      setFieldErrors({});
+      setForm({ name: "", email: "", subject: "", message: "", website: "" });
     } catch {
       setStatus("error");
       setErrorMessage("Network error while sending message.");
       setShowDirectFallback(true);
     }
   };
-
-  const mailtoFallback = `mailto:${profile.email}?subject=${encodeURIComponent(
-    form.subject || "Portfolio Inquiry"
-  )}&body=${encodeURIComponent(
-    form.message ? `Hi Aniket,\n\n${form.message}\n\nBest,\n${form.name}` : ""
-  )}`;
 
   return (
     <section id="contact" className="py-20 sm:py-24">
@@ -163,7 +210,9 @@ export function ContactSection() {
 
                 <div className="flex items-center justify-between gap-2 p-3.5 rounded-2xl bg-cream/70 hover:bg-peach/60 border border-ink/10 transition-colors group">
                   <a
-                    href={social.email.url}
+                    href={emailHref}
+                    target={emailExternal ? "_blank" : undefined}
+                    rel={emailExternal ? "noopener noreferrer" : undefined}
                     className="flex items-center gap-3 min-w-0 flex-1"
                   >
                     <div className="w-9 h-9 rounded-xl bg-white flex items-center justify-center text-ink border border-ink/10 shrink-0">
@@ -181,8 +230,10 @@ export function ContactSection() {
                   <div className="flex items-center gap-1.5 shrink-0">
                     <CopyEmailButton />
                     <a
-                      href={social.email.url}
-                      aria-label="Open email client"
+                      href={emailHref}
+                      target={emailExternal ? "_blank" : undefined}
+                      rel={emailExternal ? "noopener noreferrer" : undefined}
+                      aria-label="Compose email"
                       className="p-1 text-stone group-hover:text-terracotta transition-colors"
                     >
                       <ArrowUpRight className="w-4 h-4" />
@@ -204,7 +255,21 @@ export function ContactSection() {
               Send a Message
             </h3>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+              {/* Hidden honeypot field */}
+              <input
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                value={form.website}
+                onChange={(e) =>
+                  setForm({ ...form, website: e.target.value })
+                }
+                className="hidden"
+              />
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label
@@ -217,11 +282,21 @@ export function ContactSection() {
                     id="contact-name"
                     type="text"
                     required
+                    maxLength={MAX_NAME}
                     value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, name: e.target.value });
+                      if (fieldErrors.name)
+                        setFieldErrors({ ...fieldErrors, name: undefined });
+                    }}
                     placeholder="Your name"
                     className="w-full rounded-xl border border-ink/15 bg-cream/40 px-4 py-3 text-sm text-ink placeholder:text-stone/60 focus:outline-none focus:border-terracotta focus:bg-white transition-colors"
                   />
+                  {fieldErrors.name && (
+                    <p className="mt-1 font-mono text-xs text-terracotta">
+                      {fieldErrors.name}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label
@@ -235,12 +310,19 @@ export function ContactSection() {
                     type="email"
                     required
                     value={form.email}
-                    onChange={(e) =>
-                      setForm({ ...form, email: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setForm({ ...form, email: e.target.value });
+                      if (fieldErrors.email)
+                        setFieldErrors({ ...fieldErrors, email: undefined });
+                    }}
                     placeholder="you@example.com"
                     className="w-full rounded-xl border border-ink/15 bg-cream/40 px-4 py-3 text-sm text-ink placeholder:text-stone/60 focus:outline-none focus:border-terracotta focus:bg-white transition-colors"
                   />
+                  {fieldErrors.email && (
+                    <p className="mt-1 font-mono text-xs text-terracotta">
+                      {fieldErrors.email}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -255,13 +337,21 @@ export function ContactSection() {
                   id="contact-subject"
                   type="text"
                   required
+                  maxLength={MAX_SUBJECT}
                   value={form.subject}
-                  onChange={(e) =>
-                    setForm({ ...form, subject: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setForm({ ...form, subject: e.target.value });
+                    if (fieldErrors.subject)
+                      setFieldErrors({ ...fieldErrors, subject: undefined });
+                  }}
                   placeholder="What is this regarding?"
                   className="w-full rounded-xl border border-ink/15 bg-cream/40 px-4 py-3 text-sm text-ink placeholder:text-stone/60 focus:outline-none focus:border-terracotta focus:bg-white transition-colors"
                 />
+                {fieldErrors.subject && (
+                  <p className="mt-1 font-mono text-xs text-terracotta">
+                    {fieldErrors.subject}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -275,19 +365,29 @@ export function ContactSection() {
                   id="contact-message"
                   rows={5}
                   required
+                  maxLength={MAX_MESSAGE}
                   value={form.message}
-                  onChange={(e) =>
-                    setForm({ ...form, message: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setForm({ ...form, message: e.target.value });
+                    if (fieldErrors.message)
+                      setFieldErrors({ ...fieldErrors, message: undefined });
+                  }}
                   placeholder="Write your message..."
                   className="w-full rounded-xl border border-ink/15 bg-cream/40 px-4 py-3 text-sm text-ink placeholder:text-stone/60 focus:outline-none focus:border-terracotta focus:bg-white transition-colors resize-y"
                 />
+                {fieldErrors.message && (
+                  <p className="mt-1 font-mono text-xs text-terracotta">
+                    {fieldErrors.message}
+                  </p>
+                )}
               </div>
 
               {status === "success" && (
                 <div className="flex items-center gap-2.5 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>Message sent successfully. Thank you for reaching out!</span>
+                  <span>
+                    Message sent successfully. Thank you for reaching out!
+                  </span>
                 </div>
               )}
 
@@ -299,7 +399,9 @@ export function ContactSection() {
                   </div>
                   {showDirectFallback && (
                     <a
-                      href={mailtoFallback}
+                      href={emailHref}
+                      target={emailExternal ? "_blank" : undefined}
+                      rel={emailExternal ? "noopener noreferrer" : undefined}
                       className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-terracotta hover:underline"
                     >
                       <Mail className="w-3.5 h-3.5" />

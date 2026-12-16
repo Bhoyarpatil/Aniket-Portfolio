@@ -3,8 +3,10 @@
 import { ArrowRight, ArrowUp, Github, Linkedin, Mail } from "lucide-react";
 import { resumeData } from "@/data/resume";
 import { CopyEmailButton } from "@/components/ui/CopyEmailButton";
+import { useEmailHref } from "@/hooks/useEmailHref";
 
 export function Footer() {
+  const { href: emailHref, isExternal: emailExternal } = useEmailHref();
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -53,7 +55,9 @@ export function Footer() {
                 <Linkedin className="w-4 h-4" />
               </a>
               <a
-                href={resumeData.social.email.url}
+                href={emailHref}
+                target={emailExternal ? "_blank" : undefined}
+                rel={emailExternal ? "noopener noreferrer" : undefined}
                 aria-label="Email"
                 className="w-10 h-10 rounded-full bg-white/10 hover:bg-terracotta flex items-center justify-center text-white transition-colors"
               >
@@ -91,7 +95,9 @@ export function Footer() {
             </p>
             <div className="flex items-center gap-2.5 flex-wrap">
               <a
-                href={resumeData.social.email.url}
+                href={emailHref}
+                target={emailExternal ? "_blank" : undefined}
+                rel={emailExternal ? "noopener noreferrer" : undefined}
                 className="font-mono text-sm text-white hover:text-terracotta transition-colors break-all"
               >
                 {resumeData.profile.email}

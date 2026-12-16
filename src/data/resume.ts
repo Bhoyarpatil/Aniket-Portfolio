@@ -59,6 +59,8 @@ export const resumeData = {
     },
     email: {
       url: "mailto:aniketbhoyar.tech@gmail.com",
+      gmailComposeUrl:
+        "https://mail.google.com/mail/?view=cm&fs=1&to=aniketbhoyar.tech@gmail.com&su=Hello%20Aniket",
       handle: "aniketbhoyar.tech@gmail.com",
       label: "Email",
     },
